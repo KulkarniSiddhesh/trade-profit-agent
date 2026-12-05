@@ -44,7 +44,7 @@ export default {
         const body = await request.json();
         const recipient = String(body.to || "").trim().toLowerCase();
         const allowedRecipient = String(env.ALERT_TO_EMAIL || "").trim().toLowerCase();
-        if (!recipient || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(recipient)) return json({ error: "Enter a valid recipient email." }, 400);
+        if (!recipient || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(recipient)) return json({ error: "Enter a valid recipient email." }, 400);
         if (!env.RESEND_API_KEY || !env.ALERT_FROM_EMAIL || !allowedRecipient) return json({ error: "Email is not configured. Add RESEND_API_KEY, ALERT_FROM_EMAIL and ALERT_TO_EMAIL as Worker secrets/variables." }, 503);
         if (recipient !== allowedRecipient) return json({ error: "For safety, test emails can only be sent to the configured ALERT_TO_EMAIL address." }, 403);
         const response = await fetch("https://api.resend.com/emails", {
