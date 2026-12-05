@@ -60,15 +60,6 @@ function renderChain() {
 async function refreshPaper() {
   try {
     const response = await fetch("/api/paper/trades", { cache: "no-store" });
-    if (!response.ok) throw new Error("Paper API not configured");
-    const data = await response.json(); serverPaper = true; serverRisk = data.risk;
-    S.trades = (data.trades || []).map(t => ({ id:t.id, date:t.trade_date, index:t.symbol, side:t.side, strike:t.strike, expiry:t.expiry, entry:t.entry, stop:t.stop, target:t.target, qty:t.quantity, charges:t.charges, risk:t.reserved_risk, status:t.status, exit:t.exit, pnl:t.pnl, closedAt:t.closed_at }));
-    render(); $("paperMode").textContent = "D1 PERSISTENCE ACTIVE · SERVER RISK ENFORCED";
-  } catch { serverPaper = false; $("paperMode").textContent = "LOCAL DEMO JOURNAL · NOT SERVER ENFORCED"; }
-}
-async function refreshPaper() {
-  try {
-    const response = await fetch("/api/paper/trades", { cache: "no-store" });
     if (!response.ok) throw new Error("Paper API unavailable");
     const data = await response.json(); serverPaper = true; serverRisk = data.risk;
     S.trades = (data.trades || []).map(t => ({ id:t.id, date:t.trade_date, index:t.symbol, side:t.side, strike:t.strike, expiry:t.expiry, entry:t.entry, stop:t.stop, target:t.target, qty:t.quantity, charges:t.charges, risk:t.reserved_risk, status:t.status, exit:t.exit, pnl:t.pnl, closedAt:t.closed_at }));
