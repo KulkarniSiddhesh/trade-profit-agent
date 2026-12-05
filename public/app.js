@@ -1,4 +1,6 @@
-let market = null;\nlet serverPaper = false;\nlet serverRisk = null;
+let market = null;
+let serverPaper = false;
+let serverRisk = null;
 let S = { limit: 2500, trades: [] };
 const $ = id => document.getElementById(id);
 const money = n => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -46,7 +48,8 @@ function renderMarket() {
 function renderChain() {
   if (!market) return;
   const index = market.indexes.find(item => item.symbol === $("chainIndex").value) || market.indexes[0];
-  const a = index.analytics || {};\n  $("chainTitle").textContent = index.symbol + " · ATM " + index.atmStrike + " · PCR " + (a.pcr ?? index.pcr) + " · Max pain " + (a.maxPain ?? "—") + " · OI walls: CE " + (index.optionChain.find(r=>r.callOiWall)?.strike ?? "—") + " / PE " + (index.optionChain.find(r=>r.putOiWall)?.strike ?? "—");
+  const a = index.analytics || {};
+  $("chainTitle").textContent = index.symbol + " · ATM " + index.atmStrike + " · PCR " + (a.pcr ?? index.pcr) + " · Max pain " + (a.maxPain ?? "—") + " · OI walls: CE " + (index.optionChain.find(r=>r.callOiWall)?.strike ?? "—") + " / PE " + (index.optionChain.find(r=>r.putOiWall)?.strike ?? "—");
   $("chainRows").innerHTML = index.optionChain.map(row => `
     <tr class="${row.strike === index.atmStrike ? "atm" : ""}">
       <td>${row.call.oi.toLocaleString("en-IN")}${row.callOiWall ? " ★" : ""}</td><td>${row.call.volume.toLocaleString("en-IN")}</td><td>${money(row.call.ltp)}<small> Δ ${row.call.greeks?.delta ?? "—"}</small></td>
@@ -54,7 +57,25 @@ function renderChain() {
       <td>${money(row.put.ltp)}<small> Δ ${row.put.greeks?.delta ?? "—"}</small></td><td>${row.put.volume.toLocaleString("en-IN")}</td><td>${row.put.oi.toLocaleString("en-IN")}${row.putOiWall ? " ★" : ""}</td>
     </tr>`).join("");
 }
-async function refreshPaper() {\n  try {\n    const response = await fetch("/api/paper/trades", { cache: "no-store" });\n    if (!response.ok) throw new Error("Paper API not configured");\n    const data = await response.json(); serverPaper = true; serverRisk = data.risk;\n    S.trades = (data.trades || []).map(t => ({ id:t.id, date:t.trade_date, index:t.symbol, side:t.side, strike:t.strike, expiry:t.expiry, entry:t.entry, stop:t.stop, target:t.target, qty:t.quantity, charges:t.charges, risk:t.reserved_risk, status:t.status, exit:t.exit, pnl:t.pnl, closedAt:t.closed_at }));\n    render(); $("paperMode").textContent = "D1 PERSISTENCE ACTIVE · SERVER RISK ENFORCED";\n  } catch { serverPaper = false; $("paperMode").textContent = "LOCAL DEMO JOURNAL · NOT SERVER ENFORCED"; }\n}\nasync function refreshMarket() {
+async function refreshPaper() {
+  try {
+    const response = await fetch("/api/paper/trades", { cache: "no-store" });
+    if (!response.ok) throw new Error("Paper API not configured");
+    const data = await response.json(); serverPaper = true; serverRisk = data.risk;
+    S.trades = (data.trades || []).map(t => ({ id:t.id, date:t.trade_date, index:t.symbol, side:t.side, strike:t.strike, expiry:t.expiry, entry:t.entry, stop:t.stop, target:t.target, qty:t.quantity, charges:t.charges, risk:t.reserved_risk, status:t.status, exit:t.exit, pnl:t.pnl, closedAt:t.closed_at }));
+    render(); $("paperMode").textContent = "D1 PERSISTENCE ACTIVE · SERVER RISK ENFORCED";
+  } catch { serverPaper = false; $("paperMode").textContent = "LOCAL DEMO JOURNAL · NOT SERVER ENFORCED"; }
+}
+async function refreshPaper() {
+  try {
+    const response = await fetch("/api/paper/trades", { cache: "no-store" });
+    if (!response.ok) throw new Error("Paper API unavailable");
+    const data = await response.json(); serverPaper = true; serverRisk = data.risk;
+    S.trades = (data.trades || []).map(t => ({ id:t.id, date:t.trade_date, index:t.symbol, side:t.side, strike:t.strike, expiry:t.expiry, entry:t.entry, stop:t.stop, target:t.target, qty:t.quantity, charges:t.charges, risk:t.reserved_risk, status:t.status, exit:t.exit, pnl:t.pnl, closedAt:t.closed_at }));
+    render(); $("paperMode").textContent = "D1 PERSISTENCE ACTIVE · SERVER RISK ENFORCED";
+  } catch { serverPaper = false; $("paperMode").textContent = "LOCAL DEMO JOURNAL · NOT SERVER ENFORCED"; }
+}
+async function refreshMarket() {
   try {
     const response = await fetch("/api/demo/market", { cache: "no-store" });
     if (!response.ok) throw new Error("Market simulation API unavailable");
@@ -91,7 +112,9 @@ function render() {
   $("pnl").textContent = money(pnl);
   $("riskused").textContent = money(used) + " / " + money(S.limit);
   $("riskbar").style.width = Math.min(100, used / S.limit * 100) + "%";
-  $("open").textContent = opened().length + " / 1";\n  if (serverRisk) { $("riskused").textContent = money(serverRisk.riskUsed) + " / " + money(serverRisk.maxDailyLoss); $("riskbar").style.width = Math.min(100, serverRisk.riskUsed/serverRisk.maxDailyLoss*100) + "%"; $("open").textContent = serverRisk.openPositions + " / " + serverRisk.maxOpenPositions; }
+  $("open").textContent = opened().length + " / 1";
+  if (serverRisk) { $("riskused").textContent = money(serverRisk.riskUsed) + " / " + money(serverRisk.maxDailyLoss); $("riskbar").style.width = Math.min(100, serverRisk.riskUsed/serverRisk.maxDailyLoss*100) + "%"; $("open").textContent = serverRisk.openPositions + " / " + serverRisk.maxOpenPositions; }
+  if (serverRisk) { $("riskused").textContent = money(serverRisk.riskUsed) + " / " + money(serverRisk.maxDailyLoss); $("riskbar").style.width = Math.min(100, serverRisk.riskUsed/serverRisk.maxDailyLoss*100) + "%"; $("open").textContent = serverRisk.openPositions + " / " + serverRisk.maxOpenPositions; }
   renderTrades(); renderAnalytics();
 }
 function persist() { localStorage.setItem("tpa-web-v2", JSON.stringify(S)); }
@@ -117,18 +140,27 @@ $("form").onsubmit = event => {
   if (opened().length >= 1) return $("err").textContent = "Only one open paper position is allowed.";
   if (!(target > entry && entry > stop && stop > 0 && qty > 0 && charges >= 0)) return $("err").textContent = "Require target > entry > stop > 0, positive quantity and non-negative charges.";
   if (risk > S.limit - riskUsed()) return $("err").textContent = "Rejected: position risk including charges exceeds remaining daily loss budget.";
+  if (serverPaper) {
+    fetch("/api/paper/trades", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({symbol:value("idx"),side:value("side"),strike:Number(value("strike")),expiry:value("expiry"),entry,stop,target,quantity:qty,charges}) })
+      .then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Trade rejected");$("dlg").close();await refreshPaper();toast("Paper trade saved on server. No broker order was sent.");})
+      .catch(error=>$("err").textContent=error.message);
+    return;
+  }
   S.trades.push({ id: crypto.randomUUID(), date: today(), index: value("idx"), side: value("side"), strike: Number(value("strike")), expiry: value("expiry"), entry, stop, target, qty, charges, risk, status: "OPEN" });
-  persist(); render(); $("dlg").close(); toast("Paper trade recorded. No broker order was sent.");
+  persist(); render(); $("dlg").close(); toast("Local demo trade recorded. Configure D1 for server persistence.");
 };
-async function closeTrade(id) {
+async async function closeTrade(id) {
   const trade = S.trades.find(item => item.id === id);
   const raw = prompt("Enter hypothetical exit premium (₹):", String(trade.target));
   if (raw === null) return;
   const exit = Number(raw);
   if (!Number.isFinite(exit) || exit <= 0) return toast("Enter a valid exit premium.");
+  if (serverPaper) {
+    try { const response=await fetch("/api/paper/trades/"+id+"/close",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({exit})}); const data=await response.json(); if(!response.ok)throw new Error(data.error||"Close failed"); await refreshPaper(); toast("Paper trade closed. P&L "+money(data.pnl)); } catch(error){toast(error.message);} return;
+  }
   trade.exit = exit; trade.pnl = (exit - trade.entry) * trade.qty - trade.charges;
   trade.status = "CLOSED"; trade.closedAt = new Date().toISOString();
-  persist(); render(); toast("Paper trade closed.");
+  persist(); render(); toast("Local demo trade closed.");
 }
 $("testmail").onclick = async () => {
   const to = $("email").value.trim();
@@ -142,5 +174,6 @@ $("testmail").onclick = async () => {
   } catch (error) { $("mailstatus").textContent = error.message; }
 };
 refreshMarket();
+refreshPaper();
 render();
 setInterval(refreshMarket, 30000);
