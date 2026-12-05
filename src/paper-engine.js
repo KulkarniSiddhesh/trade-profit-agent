@@ -33,7 +33,7 @@ export async function handlePaperRequest(request, env, url) {
     const symbol = String(body.symbol || "").toUpperCase(), side = String(body.side || "").toUpperCase();
     const strike = Number(body.strike), entry = Number(body.entry), stop = Number(body.stop), target = Number(body.target);
     const quantity = Number(body.quantity), charges = Number(body.charges ?? 60), expiry = String(body.expiry || "");
-    if (!ALLOWED_SYMBOLS.has(symbol) || !["CE","PE"].includes(side) || !/^\\d{4}-\\d{2}-\\d{2}$/.test(expiry) ||
+    if (!ALLOWED_SYMBOLS.has(symbol) || !["CE","PE"].includes(side) || !/^\d{4}-\d{2}-\d{2}$/.test(expiry) ||
       ![strike,entry,stop,target,quantity,charges].every(Number.isFinite) ||
       !(strike > 0 && target > entry && entry > stop && stop > 0 && Number.isInteger(quantity) && quantity > 0 && charges >= 0)) {
       return json({ error: "Invalid trade. Check symbol, side, expiry, strike, target > entry > stop, quantity and charges." }, 400);
@@ -47,7 +47,7 @@ export async function handlePaperRequest(request, env, url) {
       .bind(id,date,symbol,side,strike,expiry,entry,stop,target,quantity,charges,risk,"OPEN",createdAt).run();
     return json({ ok: true, trade: { id, date, symbol, side, strike, expiry, entry, stop, target, quantity, charges, risk, status: "OPEN", createdAt }, risk: await riskSnapshot(db,date), brokerExecution: false }, 201);
   }
-  const match = path.match(/^\\/api\\/paper\\/trades\\/([a-f0-9-]+)\\/close$/i);
+  const match = path.match(/^\/api\/paper\/trades\/([a-f0-9-]+)\/close$/i);
   if (request.method === "POST" && match) {
     let body;
     try { body = await request.json(); } catch { return json({ error: "Invalid JSON body." }, 400); }
