@@ -25,10 +25,6 @@ export default {
       return json(getDemoMarket());
     }
 
-    if (url.pathname.startsWith("/api/")) {
-      return json({ error: "API route not found." }, 404);
-    }
-
     if (url.pathname === "/api/notify-test") {
       if (request.method !== "POST") return json({ error: "Method not allowed." }, 405);
       try {
@@ -54,6 +50,8 @@ export default {
         return json({ error: "Invalid request or email provider unavailable." }, 400);
       }
     }
+
+    if (url.pathname.startsWith("/api/")) return json({ error: "API route not found." }, 404);
 
     return env.ASSETS.fetch(request);
   }
