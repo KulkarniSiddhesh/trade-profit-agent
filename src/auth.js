@@ -31,7 +31,7 @@ export async function handleAuthRequest(request, env, url) {
       const token=Array.from(crypto.getRandomValues(new Uint8Array(32))).map(x=>x.toString(16).padStart(2,"0")).join("");
       const expires=new Date(Date.now()+7*24*60*60*1000).toISOString();
       await env.DB.prepare("INSERT INTO app_sessions (token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)").bind(await hash(token),user.id,expires,now).run();
-      return json({ok:true,user},{200, "set-cookie":cookie(token,7*24*60*60)});
+      return json({ok:true,user},200,{"set-cookie":cookie(token,7*24*60*60)});
     } catch(error) { return json({error:error.message||"Google sign-in failed."},401); }
   }
   if (request.method==="GET" && url.pathname==="/api/auth/me") {
@@ -42,7 +42,7 @@ export async function handleAuthRequest(request, env, url) {
   }
   if (request.method==="POST" && url.pathname==="/api/auth/logout") {
     const token=cookieValue(request); if(token) await env.DB.prepare("DELETE FROM app_sessions WHERE token_hash=?").bind(await hash(token)).run();
-    return json({ok:true},{status:200,"set-cookie":clearCookie()});
+    return json({ok:true},200,{"set-cookie":clearCookie()});
   }
   return json({error:"Authentication route not found."},404);
 }
