@@ -139,7 +139,7 @@ $("form").onsubmit = event => {
   S.trades.push({ id: crypto.randomUUID(), date: today(), index: value("idx"), side: value("side"), strike: Number(value("strike")), expiry: value("expiry"), entry, stop, target, qty, charges, risk, status: "OPEN" });
   persist(); render(); $("dlg").close(); toast("Local demo trade recorded. Configure D1 for server persistence.");
 };
-async async function closeTrade(id) {
+async function closeTrade(id) {
   const trade = S.trades.find(item => item.id === id);
   const raw = prompt("Enter hypothetical exit premium (₹):", String(trade.target));
   if (raw === null) return;
