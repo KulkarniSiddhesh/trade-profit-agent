@@ -1,1 +1,146 @@
-const demo=[{i:"NIFTY",p:26142.8,c:"+0.42%",bias:"Mild bullish",why:"Synthetic price above VWAP; option-chain confirmation unavailable."},{i:"BANKNIFTY",p:59480.2,c:"-0.31%",bias:"Mixed",why:"Mixed EMA alignment; no confirmed directional setup."},{i:"SENSEX",p:85620.5,c:"+0.18%",bias:"Neutral",why:"Momentum insufficient for an options-buying setup."}];let S={limit:2500,trades:[]};const $=id=>document.getElementById(id),money=n=>"₹"+Number(n||0).toLocaleString("en-IN",{minimumFractionDigits:2,maximumFractionDigits:2}),today=()=>new Date().toISOString().slice(0,10);let toastTimer;function toast(s){const el=$("toast");el.textContent=s;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2500)}function go(t){document.querySelectorAll("nav button").forEach(b=>b.classList.toggle("active",b.dataset.tab===t));document.querySelectorAll(".view").forEach(x=>x.classList.toggle("hidden",x.id!==t));$("heading").textContent=({overview:"Market overview",signals:"Signal centre",paper:"Paper trading",analytics:"Performance",settings:"Configuration"})[t]}document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>go(b.dataset.tab));function used(){return S.trades.filter(t=>t.date===today()).reduce((a,t)=>a+t.risk,0)}function opened(){return S.trades.filter(t=>t.status==="OPEN")}function closed(){return S.trades.filter(t=>t.status==="CLOSED")}function net(){return closed().reduce((a,t)=>a+t.pnl,0)}function render(){$("indices").innerHTML=demo.map(x=>'<article class="index"><b>'+x.i+'</b><small> · DEMO</small><strong>'+x.p.toLocaleString("en-IN")+'</strong><span class="'+(x.c[0]==="-"?"":"green")+'">'+x.c+'</span><p class="muted">'+x.bias+'</p></article>').join("");$("decisions").innerHTML=demo.map(x=>'<div class="signal"><b>'+x.i+'</b><span class="muted">'+x.why+'</span><b class="no">NO TRADE</b></div>').join("");$("signalrows").innerHTML=demo.map(x=>'<div class="signal"><b>'+x.i+'</b><span class="muted">'+x.why+'</span><b class="no">NO TRADE</b></div>').join("");let p=net(),u=used();$("pnl").textContent=money(p);$("riskused").textContent=money(u)+" / "+money(S.limit);$("riskbar").style.width=Math.min(100,u/S.limit*100)+"%";$("open").textContent=opened().length+" / 1";$("trades").innerHTML=S.trades.length?S.trades.slice().reverse().map(t=>'<div class="signal"><b>'+t.index+' '+t.strike+' '+t.side+'</b><span class="muted">'+t.status+' · '+t.qty+' units · Entry '+money(t.entry)+' · risk '+money(t.risk)+'</span>'+(t.status==="OPEN"?'<button class="secondary" data-close="'+t.id+'">Close</button>':'<b class="'+(t.pnl>=0?"green":"no")+'">'+money(t.pnl)+'</b>')+'</div>').join(""):'<p class="muted">No paper trades recorded.</p>';$("trades").querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>closeTrade(b.dataset.close));$("closed").textContent=closed().length;$("win").textContent=closed().length?(closed().filter(t=>t.pnl>0).length/closed().length*100).toFixed(1)+"%":"—";$("net").textContent=money(p);let g=closed().filter(t=>t.pnl>0).reduce((a,t)=>a+t.pnl,0),l=Math.abs(closed().filter(t=>t.pnl<0).reduce((a,t)=>a+t.pnl,0));$("pf").textContent=l?(g/l).toFixed(2):g?"∞":"—";$("curve").textContent=closed().length?"Closed trades: "+closed().length+" · Net P&L: "+money(p):"Close paper trades to populate analytics."}function persist(){localStorage.setItem("tpa-web-v1",JSON.stringify(S))}try{Object.assign(S,JSON.parse(localStorage.getItem("tpa-web-v1")||"{}"))}catch{}S.limit=Math.min(2500,Math.max(100,S.limit||2500));$("limit").value=S.limit;render();$("save").onclick=()=>{let n=+$("limit").value;if(n<100||n>2500)return toast("Limit must be between ₹100 and ₹2,500.");S.limit=n;persist();render();toast("Risk ceiling saved.")};$("newtrade").onclick=()=>$("dlg").showModal();$("cancel").onclick=()=>$("dlg").close();$("form").onsubmit=e=>{e.preventDefault();let v=id=>$(id).value,entry=+v("entry"),stop=+v("stop"),target=+v("target"),qty=+v("qty"),charges=+v("charges"),risk=(entry-stop)*qty+charges;if(opened().length)return $("err").textContent="Only one open paper position is allowed.";if(!(target>entry&&entry>stop&&stop>0&&qty>0))return $("err").textContent="Require target > entry > stop > 0 and valid lot quantity.";if(risk>S.limit-used())return $("err").textContent="Rejected: risk including charges exceeds remaining daily budget.";S.trades.push({id:crypto.randomUUID(),date:today(),index:v("idx"),side:v("side"),strike:+v("strike"),expiry:v("expiry"),entry,stop,target,qty,charges,risk,status:"OPEN"});persist();render();$("dlg").close();toast("Paper trade saved; no broker order was sent.")};function closeTrade(id){let t=S.trades.find(x=>x.id===id),raw=prompt("Hypothetical exit premium (₹):",t.target);if(raw===null)return;let x=+raw;if(!(x>0))return toast("Enter valid exit premium.");t.pnl=(x-t.entry)*t.qty-t.charges;t.status="CLOSED";persist();render();toast("Paper trade closed.")}$("testmail").onclick=async()=>{let to=$("email").value.trim();if(!to)return $("mailstatus").textContent="Enter the configured recipient email."; $("mailstatus").textContent="Sending…";try{let r=await fetch("/api/notify-test",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({to})}),d=await r.json();if(!r.ok)throw Error(d.error||"Email unavailable");$("mailstatus").textContent="Test email sent."}catch(e){$("mailstatus").textContent=e.message}};
+let market = null;
+let S = { limit: 2500, trades: [] };
+const $ = id => document.getElementById(id);
+const money = n => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
+let toastTimer;
+function toast(message) {
+  const el = $("toast"); el.textContent = message; el.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+}
+function go(tab) {
+  document.querySelectorAll("nav button").forEach(button => button.classList.toggle("active", button.dataset.tab === tab));
+  document.querySelectorAll(".view").forEach(view => view.classList.toggle("hidden", view.id !== tab));
+  $("heading").textContent = ({ overview: "Market overview", signals: "Signal centre", paper: "Paper trading", analytics: "Performance", settings: "Configuration" })[tab];
+}
+document.querySelectorAll("nav button").forEach(button => button.onclick = () => go(button.dataset.tab));
+function opened() { return S.trades.filter(trade => trade.status === "OPEN"); }
+function closed() { return S.trades.filter(trade => trade.status === "CLOSED"); }
+function realizedToday() { return S.trades.filter(trade => trade.date === today() && trade.status === "CLOSED").reduce((sum, trade) => sum + trade.pnl, 0); }
+function reservedRisk() { return opened().filter(trade => trade.date === today()).reduce((sum, trade) => sum + trade.risk, 0); }
+function riskUsed() { return Math.max(0, -realizedToday()) + reservedRisk(); }
+function netPnl() { return closed().reduce((sum, trade) => sum + trade.pnl, 0); }
+function renderMarket() {
+  if (!market) return;
+  $("indices").innerHTML = market.indexes.map(index => `
+    <article class="index"><b>${index.symbol}</b><small> · SYNTHETIC DEMO</small>
+      <strong>${index.price.toLocaleString("en-IN")}</strong>
+      <span class="${index.changePct < 0 ? "no" : "green"}">${index.changePct > 0 ? "+" : ""}${index.changePct}%</span>
+      <p class="muted">${index.bias} · RSI ${index.rsi}</p>
+      <p class="muted">VWAP ${index.vwap.toLocaleString("en-IN")} · EMA 9/21 ${index.ema9.toLocaleString("en-IN")} / ${index.ema21.toLocaleString("en-IN")}</p>
+    </article>`).join("");
+  const signalHtml = market.signals.map(signal => `
+    <div class="signal"><b>${signal.index}</b>
+      <span class="muted">${signal.rationale}${signal.strike ? ` · ATM ${signal.strike} ${signal.side} · Premium ${money(signal.premium)} · SL ${money(signal.stopPremium)} · Target ${money(signal.targetPremium)}` : ""}</span>
+      <b class="${signal.action === "NO TRADE" ? "no" : "green"}">${signal.action}</b>
+    </div>`).join("");
+  $("decisions").innerHTML = signalHtml;
+  $("signalrows").innerHTML = signalHtml;
+  const selector = $("chainIndex");
+  const selected = selector.value || "NIFTY";
+  selector.innerHTML = market.indexes.map(index => `<option value="${index.symbol}">${index.symbol}</option>`).join("");
+  selector.value = selected;
+  renderChain();
+  $("marketStamp").textContent = "Synthetic feed updated " + new Date(market.generatedAt).toLocaleTimeString("en-IN");
+}
+function renderChain() {
+  if (!market) return;
+  const index = market.indexes.find(item => item.symbol === $("chainIndex").value) || market.indexes[0];
+  $("chainTitle").textContent = index.symbol + " · ATM " + index.atmStrike + " · PCR " + index.pcr;
+  $("chainRows").innerHTML = index.optionChain.map(row => `
+    <tr class="${row.strike === index.atmStrike ? "atm" : ""}">
+      <td>${row.call.oi.toLocaleString("en-IN")}</td><td>${row.call.volume.toLocaleString("en-IN")}</td><td>${money(row.call.ltp)}</td>
+      <th>${row.strike.toLocaleString("en-IN")}</th>
+      <td>${money(row.put.ltp)}</td><td>${row.put.volume.toLocaleString("en-IN")}</td><td>${row.put.oi.toLocaleString("en-IN")}</td>
+    </tr>`).join("");
+}
+async function refreshMarket() {
+  try {
+    const response = await fetch("/api/demo/market", { cache: "no-store" });
+    if (!response.ok) throw new Error("Market simulation API unavailable");
+    market = await response.json();
+    renderMarket();
+    $("feedStatus").textContent = "SIMULATED DATA · NOT LIVE";
+    $("feedStatus").className = "demo";
+  } catch (error) {
+    $("feedStatus").textContent = "DATA UNAVAILABLE";
+    toast(error.message);
+  }
+}
+function renderTrades() {
+  const list = S.trades.slice().reverse();
+  $("trades").innerHTML = list.length ? list.map(trade => `
+    <div class="signal"><b>${trade.index} ${trade.strike} ${trade.side}</b>
+      <span class="muted">${trade.status} · ${trade.qty} units · Entry ${money(trade.entry)} · Risk ${money(trade.risk)} incl. charges</span>
+      ${trade.status === "OPEN" ? `<button class="secondary" data-close="${trade.id}">Close</button>` : `<b class="${trade.pnl >= 0 ? "green" : "no"}">${money(trade.pnl)}</b>`}
+    </div>`).join("") : '<p class="muted">No paper trades recorded.</p>';
+  $("trades").querySelectorAll("[data-close]").forEach(button => button.onclick = () => closeTrade(button.dataset.close));
+}
+function renderAnalytics() {
+  const done = closed(), profit = netPnl();
+  $("closed").textContent = done.length;
+  $("win").textContent = done.length ? (done.filter(trade => trade.pnl > 0).length / done.length * 100).toFixed(1) + "%" : "—";
+  $("net").textContent = money(profit);
+  const grossProfit = done.filter(trade => trade.pnl > 0).reduce((sum, trade) => sum + trade.pnl, 0);
+  const grossLoss = Math.abs(done.filter(trade => trade.pnl < 0).reduce((sum, trade) => sum + trade.pnl, 0));
+  $("pf").textContent = grossLoss ? (grossProfit / grossLoss).toFixed(2) : grossProfit ? "∞" : "—";
+  $("curve").textContent = done.length ? "Closed trades: " + done.length + " · Net P&L: " + money(profit) : "Close paper trades to populate analytics.";
+}
+function render() {
+  const pnl = netPnl(), used = riskUsed();
+  $("pnl").textContent = money(pnl);
+  $("riskused").textContent = money(used) + " / " + money(S.limit);
+  $("riskbar").style.width = Math.min(100, used / S.limit * 100) + "%";
+  $("open").textContent = opened().length + " / 1";
+  renderTrades(); renderAnalytics();
+}
+function persist() { localStorage.setItem("tpa-web-v2", JSON.stringify(S)); }
+try { Object.assign(S, JSON.parse(localStorage.getItem("tpa-web-v2") || "{}")); } catch {}
+S.limit = Math.min(2500, Math.max(100, Number(S.limit) || 2500));
+$("limit").value = S.limit;
+$("chainIndex").onchange = renderChain;
+$("refresh").onclick = refreshMarket;
+$("save").onclick = () => {
+  const value = Number($("limit").value);
+  if (!Number.isFinite(value) || value < 100 || value > 2500) return toast("Daily loss ceiling must be between ₹100 and ₹2,500.");
+  if (value < riskUsed()) return toast("New limit cannot be lower than risk already used today.");
+  S.limit = value; persist(); render(); toast("Daily loss ceiling saved.");
+};
+$("newtrade").onclick = () => { $("err").textContent = ""; $("dlg").showModal(); };
+$("cancel").onclick = () => $("dlg").close();
+$("form").onsubmit = event => {
+  event.preventDefault();
+  const value = id => $(id).value;
+  const entry = Number(value("entry")), stop = Number(value("stop")), target = Number(value("target"));
+  const qty = Number(value("qty")), charges = Number(value("charges"));
+  const risk = (entry - stop) * qty + charges;
+  if (opened().length >= 1) return $("err").textContent = "Only one open paper position is allowed.";
+  if (!(target > entry && entry > stop && stop > 0 && qty > 0 && charges >= 0)) return $("err").textContent = "Require target > entry > stop > 0, positive quantity and non-negative charges.";
+  if (risk > S.limit - riskUsed()) return $("err").textContent = "Rejected: position risk including charges exceeds remaining daily loss budget.";
+  S.trades.push({ id: crypto.randomUUID(), date: today(), index: value("idx"), side: value("side"), strike: Number(value("strike")), expiry: value("expiry"), entry, stop, target, qty, charges, risk, status: "OPEN" });
+  persist(); render(); $("dlg").close(); toast("Paper trade recorded. No broker order was sent.");
+};
+function closeTrade(id) {
+  const trade = S.trades.find(item => item.id === id);
+  const raw = prompt("Enter hypothetical exit premium (₹):", String(trade.target));
+  if (raw === null) return;
+  const exit = Number(raw);
+  if (!Number.isFinite(exit) || exit <= 0) return toast("Enter a valid exit premium.");
+  trade.exit = exit; trade.pnl = (exit - trade.entry) * trade.qty - trade.charges;
+  trade.status = "CLOSED"; trade.closedAt = new Date().toISOString();
+  persist(); render(); toast("Paper trade closed.");
+}
+$("testmail").onclick = async () => {
+  const to = $("email").value.trim();
+  if (!to) return $("mailstatus").textContent = "Enter the configured recipient email.";
+  $("mailstatus").textContent = "Sending…";
+  try {
+    const response = await fetch("/api/notify-test", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ to }) });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Email unavailable");
+    $("mailstatus").textContent = "Test email sent.";
+  } catch (error) { $("mailstatus").textContent = error.message; }
+};
+refreshMarket();
+render();
+setInterval(refreshMarket, 30000);

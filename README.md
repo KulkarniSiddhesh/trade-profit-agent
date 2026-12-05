@@ -1,44 +1,49 @@
-# Trade Profit Agent — Cloudflare Workers MVP
+# Trade Profit Agent
 
-A browser-based demo and paper-trading dashboard for Indian index options.
+Cloudflare Worker application for Indian index-options research and paper trading.
 
-## Deployment architecture
+## Current release: simulated market engine
 
-- Cloudflare Workers Builds deploys this repository using `npx wrangler deploy`.
+- Dashboard for NIFTY, BANKNIFTY and SENSEX.
+- Worker API: `GET /api/health` and `GET /api/demo/market`.
+- Synthetic index snapshots with VWAP, EMA 9/21, RSI and momentum.
+- Synthetic nine-strike option chain around ATM with CE/PE LTP, OI, volume and IV.
+- Transparent simulation-only signal output: BUY CE / BUY PE simulation candidates or NO TRADE.
+- Paper-trading journal remains browser-local in localStorage.
+- Daily paper risk ceiling is capped at ₹2,500; open risk is reserved and realized daily losses consume the budget.
+- No broker connectivity and no live order execution.
+
+## Deployment
+
+Cloudflare Workers Builds:
+- Build command: leave empty.
+- Deploy command: `npx wrangler deploy`.
+- Root directory: repository root.
 - Worker entry point: `src/index.js`.
-- Static frontend assets: `public/`.
-- API routes: `/api/health` and `/api/notify-test`.
-- Wrangler configuration: `wrangler.toml`.
+- Static assets: `public/`.
 
-## Current behaviour
+## API
 
-- Demo-only synthetic index values for NIFTY, BANKNIFTY and SENSEX.
-- Signals deliberately return NO TRADE because no verified live market/option-chain feed is connected.
-- Paper-trade journal is browser-local (localStorage), not yet persisted to D1.
-- UI validates a maximum ₹2,500 daily risk ceiling; this is a demo-side guard, not production-grade server-side enforcement.
-- No broker connection and no live order execution.
+### `GET /api/health`
 
-## Worker configuration
+Returns service mode and capability flags. `liveMarketData` remains false until a verified provider is connected.
 
-The Worker serves assets from `public/` and handles `/api/*` routes.
+### `GET /api/demo/market`
 
-Optional runtime variables/secrets for the test email endpoint:
-- `RESEND_API_KEY` (secret)
-- `ALERT_FROM_EMAIL` (verified sender)
-- `ALERT_TO_EMAIL` (the one permitted recipient)
+Returns a clearly labelled synthetic market snapshot, simulated option chains and rule-based demonstration signals. Values are generated for product testing only; they are not exchange prices, historical observations or trade recommendations.
 
-The email endpoint only sends to the configured `ALERT_TO_EMAIL`; it will reject other recipients. Protect the dashboard with Cloudflare Access before enabling email functionality.
+## Planned next stages
 
-## Deploy
+1. Add Cloudflare D1 for server-side paper-trade persistence and risk enforcement.
+2. Add authenticated access (Cloudflare Access) before storing personal trading records.
+3. Implement a provider-neutral market-data interface.
+4. Integrate Upstox as primary and Angel One as secondary after account/API eligibility is confirmed.
+5. Add quote freshness checks, instrument master/expiry/lot-size validation, provider failover and audit logs.
+6. Validate signals with historical replay and forward paper trading before considering any real-money use.
 
-Workers Builds deploy command:
+## Safety
 
-```bash
-npx wrangler deploy
-```
-
-No build command is required. Root directory is the repository root.
-
-## Production-readiness gaps
-
-Before relying on the application for trading decisions, implement authenticated user access, D1 persistence, server-side daily risk accounting including open-position reserved risk and charges, an authorized real-time market-data/option-chain provider, instrument/expiry/lot validation, robust signal rules, audit logging, monitoring, and extensive paper-trading validation. No return is guaranteed.
+- Synthetic/demo data must never be represented as live market data.
+- Live signals must be disabled when the feed is stale, incomplete or unverified.
+- Broker order execution is out of scope; the application is recommendation and paper-trading only.
+- Daily loss limit is ₹2,500 including estimated charges. This current browser-side journal is not yet production-grade server-side enforcement.
