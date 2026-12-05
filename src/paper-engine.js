@@ -39,12 +39,18 @@ export async function handlePaperRequest(request, env, url) {
       return json({ error: "Invalid trade. Check symbol, side, expiry, strike, target > entry > stop, quantity and charges." }, 400);
     }
     const risk = round2((entry - stop) * quantity + charges);
-    const snapshot = await riskSnapshot(db, date);
-    if (snapshot.openPositions >= MAX_OPEN_POSITIONS) return json({ error: "Only one open paper position is allowed." }, 409);
-    if (risk > snapshot.remaining) return json({ error: "Trade rejected: risk including charges exceeds remaining ₹2,500 daily loss budget.", risk, remaining: snapshot.remaining }, 409);
     const id = crypto.randomUUID(), createdAt = new Date().toISOString();
-    await db.prepare("INSERT INTO paper_trades (id,trade_date,symbol,side,strike,expiry,entry,stop,target,quantity,charges,reserved_risk,status,created_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)")
-      .bind(id,date,symbol,side,strike,expiry,entry,stop,target,quantity,charges,risk,"OPEN",createdAt).run();
+    const insert = await db.prepare(`INSERT INTO paper_trades
+      (id,trade_date,symbol,side,strike,expiry,entry,stop,target,quantity,charges,reserved_risk,status,created_at)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'OPEN',?
+      WHERE (SELECT COUNT(*) FROM paper_trades WHERE status='OPEN') < ?
+      AND ? <= MAX(0, ? - MAX(0, -(SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE trade_date=? AND status='CLOSED'))
+        - (SELECT COALESCE(SUM(reserved_risk),0) FROM paper_trades WHERE trade_date=? AND status='OPEN'))`)
+      .bind(id,date,symbol,side,strike,expiry,entry,stop,target,quantity,charges,risk,createdAt,MAX_OPEN_POSITIONS,risk,MAX_DAILY_LOSS,date,date).run();
+    if (!insert.meta?.changes) {
+      const snapshot = await riskSnapshot(db, date);
+      return json({ error: snapshot.openPositions >= MAX_OPEN_POSITIONS ? "Only one open paper position is allowed." : "Trade rejected: risk including charges exceeds remaining ₹2,500 daily loss budget.", risk, remaining: snapshot.remaining }, 409);
+    }
     return json({ ok: true, trade: { id, date, symbol, side, strike, expiry, entry, stop, target, quantity, charges, risk, status: "OPEN", createdAt }, risk: await riskSnapshot(db,date), brokerExecution: false }, 201);
   }
   const match = path.match(/^\/api\/paper\/trades\/([a-f0-9-]+)\/close$/i);
