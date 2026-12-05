@@ -105,7 +105,6 @@ function render() {
   $("riskbar").style.width = Math.min(100, used / S.limit * 100) + "%";
   $("open").textContent = opened().length + " / 1";
   if (serverRisk) { $("riskused").textContent = money(serverRisk.riskUsed) + " / " + money(serverRisk.maxDailyLoss); $("riskbar").style.width = Math.min(100, serverRisk.riskUsed/serverRisk.maxDailyLoss*100) + "%"; $("open").textContent = serverRisk.openPositions + " / " + serverRisk.maxOpenPositions; }
-  if (serverRisk) { $("riskused").textContent = money(serverRisk.riskUsed) + " / " + money(serverRisk.maxDailyLoss); $("riskbar").style.width = Math.min(100, serverRisk.riskUsed/serverRisk.maxDailyLoss*100) + "%"; $("open").textContent = serverRisk.openPositions + " / " + serverRisk.maxOpenPositions; }
   renderTrades(); renderAnalytics();
 }
 function persist() { localStorage.setItem("tpa-web-v2", JSON.stringify(S)); }
