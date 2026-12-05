@@ -1,4 +1,6 @@
 import { getDemoMarket } from "./demo-market.js";
+import { handlePaperRequest } from "./paper-engine.js";
+import { enrichOptionAnalytics } from "./option-analytics.js";
 
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
@@ -17,12 +19,23 @@ export default {
         mode: "SIMULATION",
         liveMarketData: false,
         orderExecution: false,
+        paperDatabaseConfigured: Boolean(env.DB),
+        accessProtectionRequired: env.REQUIRE_ACCESS === "true",
         emailConfigured: Boolean(env.RESEND_API_KEY && env.ALERT_FROM_EMAIL && env.ALERT_TO_EMAIL)
       });
     }
 
     if (url.pathname === "/api/demo/market" && request.method === "GET") {
-      return json(getDemoMarket());
+      const market = getDemoMarket();
+      market.indexes = market.indexes.map(index => enrichOptionAnalytics(index));
+      return json(market);
+    }
+
+    if (url.pathname.startsWith("/api/paper/")) {
+      try { return await handlePaperRequest(request, env, url); }
+      catch (error) {
+        return json({ error: "Paper-trading service failed safely. Check D1 binding and migration status." }, 500);
+      }
     }
 
     if (url.pathname === "/api/notify-test") {
@@ -52,7 +65,6 @@ export default {
     }
 
     if (url.pathname.startsWith("/api/")) return json({ error: "API route not found." }, 404);
-
     return env.ASSETS.fetch(request);
   }
 };
