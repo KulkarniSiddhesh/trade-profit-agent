@@ -19,3 +19,4 @@ CREATE TABLE IF NOT EXISTS paper_trades (
 );
 CREATE INDEX IF NOT EXISTS idx_paper_trades_date_status ON paper_trades(trade_date,status);
 CREATE INDEX IF NOT EXISTS idx_paper_trades_created ON paper_trades(created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_paper_trades_single_open ON paper_trades(status) WHERE status = 'OPEN';
