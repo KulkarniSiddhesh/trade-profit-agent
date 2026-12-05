@@ -1,0 +1,1 @@
+export async function onRequestGet({env}) { return Response.json({status:"ok",mode:"DEMO",liveMarketData:false,orderExecution:false,emailConfigured:Boolean(env.RESEND_API_KEY&&env.ALERT_FROM_EMAIL)}); }
