@@ -89,7 +89,7 @@ async function refreshPaper() {
     const data = await response.json(); serverPaper = true; serverRisk = data.risk;
     S.trades = (data.trades || []).map(t => ({ id:t.id, date:t.trade_date, index:t.symbol, side:t.side, strike:t.strike, expiry:t.expiry, entry:t.entry, stop:t.stop, target:t.target, qty:t.quantity, charges:t.charges, risk:t.reserved_risk, status:t.status, exit:t.exit, pnl:t.pnl, closedAt:t.closed_at }));
     render(); $("paperMode").textContent = "D1 PERSISTENCE ACTIVE · SERVER RISK ENFORCED";
-  } catch { serverPaper = false; $("paperMode").textContent = "LOCAL DEMO JOURNAL · NOT SERVER ENFORCED"; }
+  } catch { serverPaper = false; S.trades = []; serverRisk = null; render(); $("paperMode").textContent = "SERVER JOURNAL UNAVAILABLE · PAPER TRADING DISABLED"; }
 }
 async function refreshMarket() {
   try {
@@ -161,8 +161,7 @@ $("form").onsubmit = event => {
       .catch(error=>$("err").textContent=error.message);
     return;
   }
-  S.trades.push({ id: crypto.randomUUID(), date: today(), index: value("idx"), side: value("side"), strike: Number(value("strike")), expiry: value("expiry"), entry, stop, target, qty, charges, risk, status: "OPEN" });
-  persist(); render(); $("dlg").close(); toast("Local demo trade recorded. Configure D1 for server persistence.");
+  $("err").textContent = "Server journal is unavailable. Paper trading is disabled until D1 is restored.";
 };
 async function closeTrade(id) {
   const trade = S.trades.find(item => item.id === id);
