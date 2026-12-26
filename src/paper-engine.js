@@ -26,8 +26,8 @@ export async function handlePaperRequest(request,env,url,userId){
    SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?, 'OPEN',?
    WHERE (SELECT COUNT(*) FROM paper_trades WHERE user_id=? AND status='OPEN') < ?
    AND ? <= MAX(0,? - MAX(0,-(SELECT COALESCE(SUM(pnl),0) FROM paper_trades WHERE user_id=? AND trade_date=? AND status='CLOSED'))
-   -(SELECT COALESCE(SUM(reserved_risk),0) FROM paper_trades WHERE user_id=? AND trade_date=? AND status='OPEN'))`)
-   .bind(id,userId,date,symbol,side,strike,expiry,entry,stop,target,quantity,charges,risk,createdAt,userId,MAX_OPEN_POSITIONS,risk,MAX_DAILY_LOSS,userId,date,userId,date).run();
+   -(SELECT COALESCE(SUM(reserved_risk),0) FROM paper_trades WHERE user_id=? AND status='OPEN'))`)
+   .bind(id,userId,date,symbol,side,strike,expiry,entry,stop,target,quantity,charges,risk,createdAt,userId,MAX_OPEN_POSITIONS,risk,MAX_DAILY_LOSS,userId,date,userId).run();
   if(!result.meta?.changes){const snapshot=await riskSnapshot(db,date,userId);return json({error:snapshot.openPositions>=1?"Only one open paper position is allowed per user.":"Trade rejected: risk including charges exceeds your remaining ₹2,500 daily loss budget.",risk:snapshot,remaining:snapshot.remaining},409);}
   return json({ok:true,trade:{id,date,symbol,side,strike,expiry,entry,stop,target,quantity,charges,risk,status:"OPEN",createdAt},risk:await riskSnapshot(db,date,userId),brokerExecution:false},201);
  }
