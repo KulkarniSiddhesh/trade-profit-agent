@@ -17,7 +17,7 @@ async function verifyGoogleCredential(credential, clientId) {
   }
   return claims;
 }
-export async function handleAuthRequest(request, env, url) {
+export async function handleAuthRequest(request, env, url) {\n  if (request.method === "POST" && request.headers.get("Origin") !== url.origin) return json({error:"Invalid request origin."},403);
   if (!env.DB) return json({error:"Database is not configured."},503);
   if (request.method==="POST" && url.pathname==="/api/auth/google") {
     let body; try { body=await request.json(); } catch { return json({error:"Invalid request."},400); }
@@ -46,7 +46,7 @@ export async function handleAuthRequest(request, env, url) {
   }
   return json({error:"Authentication route not found."},404);
 }
-export async function requireUser(request, env) {
+export async function requireUser(request, env) {\n  if (["POST","PUT","PATCH","DELETE"].includes(request.method) && request.headers.get("Origin") !== new URL(request.url).origin) return null;
   const token=cookieValue(request); if(!token || !env.DB) return null;
   const session=await env.DB.prepare("SELECT u.id,u.email,u.display_name FROM app_sessions s JOIN app_users u ON u.id=s.user_id WHERE s.token_hash=? AND s.expires_at>?").bind(await hash(token),new Date().toISOString()).first();
   return session || null;
