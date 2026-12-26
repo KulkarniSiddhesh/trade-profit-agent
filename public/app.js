@@ -1,4 +1,29 @@
-let market = null;
+let authReady=false;
+async function initializeAuth(){
+ try{
+  const health=await fetch("/api/health",{cache:"no-store"}).then(r=>r.json());
+  if(!health.googleClientId){$("loginStatus").textContent="Google sign-in is not configured on the Worker yet.";return;}
+  const ready=()=>{if(!window.google?.accounts?.id){setTimeout(ready,250);return;}
+   google.accounts.id.initialize({client_id:health.googleClientId,callback:async response=>{
+    $("loginStatus").textContent="Verifying Google account…";
+    try{const result=await fetch("/api/auth/google",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({credential:response.credential})});const data=await result.json();if(!result.ok)throw new Error(data.error||"Sign-in failed.");await showAuthenticated(data.user);}
+    catch(error){$("loginStatus").textContent=error.message;}
+   }});
+   google.accounts.id.renderButton($("googleButton"),{theme:"outline",size:"large",shape:"rectangular",text:"signin_with",width:280});
+   $("loginStatus").textContent="Use any valid Google account to continue.";
+  };ready();
+ }catch{$("loginStatus").textContent="Unable to initialize sign-in. Refresh and try again.";}
+}
+async function showAuthenticated(user){
+ authReady=true;$("loginGate").classList.add("hidden");$("userLabel").textContent=user.email||"Signed in";
+ await refreshPaper();render();
+}
+async function checkSession(){
+ try{const r=await fetch("/api/auth/me",{cache:"no-store"});if(r.ok){const d=await r.json();await showAuthenticated(d.user);return;}}catch{}
+ $("loginGate").classList.remove("hidden");initializeAuth();
+}
+$("logout").onclick=async()=>{await fetch("/api/auth/logout",{method:"POST"});location.reload();};
+\nlet market = null;
 let serverPaper = false;
 let serverRisk = null;
 let S = { limit: 2500, trades: [] };
