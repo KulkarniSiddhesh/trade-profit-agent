@@ -22,12 +22,13 @@ async function checkSession(){
  try{const r=await fetch("/api/auth/me",{cache:"no-store"});if(r.ok){const d=await r.json();await showAuthenticated(d.user);return;}}catch{}
  $("loginGate").classList.remove("hidden");initializeAuth();
 }
-$("logout").onclick=async()=>{await fetch("/api/auth/logout",{method:"POST"});location.reload();};
-\nlet market = null;
+
+let market = null;
 let serverPaper = false;
 let serverRisk = null;
 let S = { limit: 2500, trades: [] };
 const $ = id => document.getElementById(id);
+$("logout").onclick=async()=>{await fetch("/api/auth/logout",{method:"POST"});location.reload();};
 const money = n => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 let toastTimer;
