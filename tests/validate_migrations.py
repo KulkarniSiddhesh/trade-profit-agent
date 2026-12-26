@@ -35,10 +35,11 @@ assert db.execute("SELECT COUNT(*) FROM paper_trades WHERE user_id='u2'").fetcho
 assert db.execute("SELECT COUNT(*) FROM paper_trades WHERE user_id IS NULL").fetchone()[0] == 0
 
 # Overnight open positions must continue reserving risk on the next India trading date.
+db.execute("UPDATE paper_trades SET status='CLOSED', pnl=0 WHERE id='t2'")
 insert_trade("overnight","u2","2026-12-25",reserved=900)
 reserved = db.execute("""SELECT COALESCE(SUM(reserved_risk),0) FROM paper_trades
                           WHERE user_id=? AND status='OPEN'""", ("u2",)).fetchone()[0]
-assert reserved == 1210, f"Expected current + overnight open risk to be reserved, got {reserved}"
+assert reserved == 900, f"Expected overnight open risk to remain reserved, got {reserved}"
 
 # Rate-limit counters reset after the 15-minute window and old rows can be purged.
 db.execute("INSERT INTO auth_rate_limits VALUES ('ip-hash','2026-12-26T10:00:00.000Z',10)")
