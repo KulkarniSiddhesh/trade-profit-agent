@@ -173,9 +173,7 @@ async function closeTrade(id) {
   if (serverPaper) {
     try { const response=await fetch("/api/paper/trades/"+id+"/close",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({exit})}); const data=await response.json(); if(!response.ok)throw new Error(data.error||"Close failed"); await refreshPaper(); toast("Paper trade closed. P&L "+money(data.pnl)); } catch(error){toast(error.message);} return;
   }
-  trade.exit = exit; trade.pnl = (exit - trade.entry) * trade.qty - trade.charges;
-  trade.status = "CLOSED"; trade.closedAt = new Date().toISOString();
-  persist(); render(); toast("Local demo trade closed.");
+  toast("Server journal unavailable. No changes were made; paper trading is disabled.");
 }
 $("testmail").onclick = async () => {
   const to = $("email").value.trim();
@@ -189,6 +187,6 @@ $("testmail").onclick = async () => {
   } catch (error) { $("mailstatus").textContent = error.message; }
 };
 refreshMarket();
-refreshPaper();
 render();
+checkSession();
 setInterval(refreshMarket, 30000);
