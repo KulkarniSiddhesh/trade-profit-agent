@@ -7,7 +7,7 @@ const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; M
 
 async function verifyGoogleCredential(credential, clientId) {
   if (!credential || credential.length > 10000 || !clientId) throw new Error("Google sign-in is not configured.");
-  const response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(credential));
+  let response; try { response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(credential)); } catch { throw new Error("Google sign-in verification service is temporarily unavailable."); }
   if (!response.ok) throw new Error("Google sign-in token was rejected.");
   const claims = await response.json();
   const now = Math.floor(Date.now()/1000);
@@ -21,6 +21,17 @@ export async function handleAuthRequest(request, env, url) {
   if (request.method === "POST" && request.headers.get("Origin") !== url.origin) return json({error:"Invalid request origin."},403);
   if (!env.DB) return json({error:"Database is not configured."},503);
   if (request.method==="POST" && url.pathname==="/api/auth/google") {
+    const nowIso=new Date().toISOString(), windowStart=new Date(Date.now()-15*60*1000).toISOString();
+    const ip=request.headers.get("CF-Connecting-IP")||"unknown";
+    const subjectHash=await hash(ip+"|"+(env.GOOGLE_CLIENT_ID||""));
+    await env.DB.prepare(`INSERT INTO auth_rate_limits(subject_hash,window_started_at,attempts) VALUES (?,?,1)
+      ON CONFLICT(subject_hash) DO UPDATE SET
+      attempts=CASE WHEN auth_rate_limits.window_started_at<=? THEN 1 ELSE auth_rate_limits.attempts+1 END,
+      window_started_at=CASE WHEN auth_rate_limits.window_started_at<=? THEN excluded.window_started_at ELSE auth_rate_limits.window_started_at END`)
+      .bind(subjectHash,nowIso,windowStart,windowStart).run();
+    const rate=await env.DB.prepare("SELECT attempts FROM auth_rate_limits WHERE subject_hash=?").bind(subjectHash).first();
+    if(Number(rate?.attempts||0)>10) return json({error:"Too many sign-in attempts. Try again in 15 minutes."},429,{"retry-after":"900"});
+    await env.DB.prepare("DELETE FROM app_sessions WHERE expires_at<=?").bind(nowIso).run();
     let body; try { body=await request.json(); } catch { return json({error:"Invalid request."},400); }
     try {
       const claims=await verifyGoogleCredential(String(body.credential||""),env.GOOGLE_CLIENT_ID);
@@ -33,7 +44,7 @@ export async function handleAuthRequest(request, env, url) {
       const expires=new Date(Date.now()+7*24*60*60*1000).toISOString();
       await env.DB.prepare("INSERT INTO app_sessions (token_hash,user_id,expires_at,created_at) VALUES (?,?,?,?)").bind(await hash(token),user.id,expires,now).run();
       return json({ok:true,user},200,{"set-cookie":cookie(token,7*24*60*60)});
-    } catch(error) { return json({error:error.message||"Google sign-in failed."},401); }
+    } catch(error) { const unavailable=String(error.message||"").includes("temporarily unavailable"); return json({error:error.message||"Google sign-in failed."},unavailable?503:401); }
   }
   if (request.method==="GET" && url.pathname==="/api/auth/me") {
     const token=cookieValue(request); if(!token) return json({authenticated:false},401);
