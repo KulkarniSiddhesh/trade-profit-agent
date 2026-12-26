@@ -16,11 +16,11 @@ for table in ("app_users", "app_sessions", "auth_rate_limits"):
 db.execute("INSERT INTO app_users(id,google_sub,email,created_at,last_login_at) VALUES ('u1','g1','one@example.com','now','now')")
 db.execute("INSERT INTO app_users(id,google_sub,email,created_at,last_login_at) VALUES ('u2','g2','two@example.com','now','now')")
 
-def insert_trade(trade_id, user_id):
+def insert_trade(trade_id, user_id, trade_date="2026-12-26", status="OPEN", reserved=310, pnl=None):
     db.execute("""INSERT INTO paper_trades
-      (id,user_id,trade_date,symbol,side,strike,expiry,entry,stop,target,quantity,charges,reserved_risk,status,created_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-      (trade_id,user_id,"2026-12-26","NIFTY","CE",25000,"2026-12-31",100,90,120,25,60,310,"OPEN","now"))
+      (id,user_id,trade_date,symbol,side,strike,expiry,entry,stop,target,quantity,charges,reserved_risk,status,created_at,pnl)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+      (trade_id,user_id,trade_date,"NIFTY","CE",25000,"2026-12-31",100,90,120,25,60,reserved,status,"now",pnl))
 
 insert_trade("t1","u1")
 insert_trade("t2","u2")
@@ -33,4 +33,23 @@ except sqlite3.IntegrityError:
 assert db.execute("SELECT COUNT(*) FROM paper_trades WHERE user_id='u1'").fetchone()[0] == 1
 assert db.execute("SELECT COUNT(*) FROM paper_trades WHERE user_id='u2'").fetchone()[0] == 1
 assert db.execute("SELECT COUNT(*) FROM paper_trades WHERE user_id IS NULL").fetchone()[0] == 0
-print("Migration smoke test passed: schema, foreign keys and per-user open-position constraint.")
+
+# Overnight open positions must continue reserving risk on the next India trading date.
+insert_trade("overnight","u2","2026-12-25",reserved=900)
+reserved = db.execute("""SELECT COALESCE(SUM(reserved_risk),0) FROM paper_trades
+                          WHERE user_id=? AND status='OPEN'""", ("u2",)).fetchone()[0]
+assert reserved == 1210, f"Expected current + overnight open risk to be reserved, got {reserved}"
+
+# Rate-limit counters reset after the 15-minute window and old rows can be purged.
+db.execute("INSERT INTO auth_rate_limits VALUES ('ip-hash','2026-12-26T10:00:00.000Z',10)")
+now = "2026-12-26T10:16:00.000Z"
+window_start = "2026-12-26T10:01:00.000Z"
+db.execute("""INSERT INTO auth_rate_limits(subject_hash,window_started_at,attempts) VALUES (?,?,1)
+ ON CONFLICT(subject_hash) DO UPDATE SET
+ attempts=CASE WHEN auth_rate_limits.window_started_at<=? THEN 1 ELSE auth_rate_limits.attempts+1 END,
+ window_started_at=CASE WHEN auth_rate_limits.window_started_at<=? THEN excluded.window_started_at ELSE auth_rate_limits.window_started_at END""",
+ ("ip-hash",now,window_start,window_start))
+assert db.execute("SELECT attempts FROM auth_rate_limits WHERE subject_hash='ip-hash'").fetchone()[0] == 1
+
+db.execute("DELETE FROM auth_rate_limits WHERE window_started_at<=?", ("2026-12-25T10:00:00.000Z",))
+print("Migration and SQL behavior tests passed: schema, per-user open-position constraint, overnight risk reservation, and rate-limit window reset.")
