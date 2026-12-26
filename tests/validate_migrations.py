@@ -5,12 +5,12 @@ root = Path(__file__).resolve().parents[1]
 db = sqlite3.connect(":memory:")
 db.execute("PRAGMA foreign_keys = ON")
 
-for migration in ("0001_paper_trading.sql", "0002_google_auth_multi_user.sql"):
+for migration in ("0001_paper_trading.sql", "0002_google_auth_multi_user.sql", "0003_auth_rate_limits.sql"):
     db.executescript((root / "migrations" / migration).read_text())
 
 columns = {row[1] for row in db.execute("PRAGMA table_info(paper_trades)")}
 assert "user_id" in columns
-for table in ("app_users", "app_sessions"):
+for table in ("app_users", "app_sessions", "auth_rate_limits"):
     assert db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone()
 
 db.execute("INSERT INTO app_users(id,google_sub,email,created_at,last_login_at) VALUES ('u1','g1','one@example.com','now','now')")
