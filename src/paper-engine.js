@@ -5,7 +5,7 @@ const todayIndia=()=>new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Kolkata",ye
 const round2=n=>Math.round((n+Number.EPSILON)*100)/100;
 async function getTrades(db,userId){const r=await db.prepare("SELECT * FROM paper_trades WHERE user_id=? ORDER BY created_at DESC").bind(userId).all();return r.results||[];}
 async function riskSnapshot(db,date,userId){
- const r=await db.prepare("SELECT status,reserved_risk,pnl FROM paper_trades WHERE trade_date=? AND user_id=?").bind(date,userId).all(),rows=r.results||[];
+ const r=await db.prepare("SELECT status,reserved_risk,pnl FROM paper_trades WHERE user_id=? AND (trade_date=? OR status='OPEN')").bind(userId,date).all(),rows=r.results||[];
  const realized=rows.filter(t=>t.status==="CLOSED").reduce((s,t)=>s+Number(t.pnl||0),0),reserved=rows.filter(t=>t.status==="OPEN").reduce((s,t)=>s+Number(t.reserved_risk||0),0),open=rows.filter(t=>t.status==="OPEN").length;
  return{date,maxDailyLoss:MAX_DAILY_LOSS,realizedPnl:round2(realized),reservedRisk:round2(reserved),riskUsed:round2(Math.max(0,-realized)+reserved),remaining:round2(Math.max(0,MAX_DAILY_LOSS-Math.max(0,-realized)-reserved)),openPositions:open,maxOpenPositions:MAX_OPEN_POSITIONS};
 }
