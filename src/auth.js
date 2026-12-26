@@ -32,6 +32,8 @@ export async function handleAuthRequest(request, env, url) {
     const rate=await env.DB.prepare("SELECT attempts FROM auth_rate_limits WHERE subject_hash=?").bind(subjectHash).first();
     if(Number(rate?.attempts||0)>10) return json({error:"Too many sign-in attempts. Try again in 15 minutes."},429,{"retry-after":"900"});
     await env.DB.prepare("DELETE FROM app_sessions WHERE expires_at<=?").bind(nowIso).run();
+    const staleRateLimitCutoff=new Date(Date.now()-24*60*60*1000).toISOString();
+    await env.DB.prepare("DELETE FROM auth_rate_limits WHERE window_started_at<=?").bind(staleRateLimitCutoff).run();
     let body; try { body=await request.json(); } catch { return json({error:"Invalid request."},400); }
     try {
       const claims=await verifyGoogleCredential(String(body.credential||""),env.GOOGLE_CLIENT_ID);
