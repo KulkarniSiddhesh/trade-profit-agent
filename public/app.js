@@ -1,6 +1,34 @@
+let authReady=false;
+async function initializeAuth(){
+ try{
+  const health=await fetch("/api/health",{cache:"no-store"}).then(r=>r.json());
+  if(!health.googleClientId){$("loginStatus").textContent="Google sign-in is not configured on the Worker yet.";return;}
+  const ready=()=>{if(!window.google?.accounts?.id){setTimeout(ready,250);return;}
+   google.accounts.id.initialize({client_id:health.googleClientId,callback:async response=>{
+    $("loginStatus").textContent="Verifying Google account…";
+    try{const result=await fetch("/api/auth/google",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({credential:response.credential})});const data=await result.json();if(!result.ok)throw new Error(data.error||"Sign-in failed.");await showAuthenticated(data.user);}
+    catch(error){$("loginStatus").textContent=error.message;}
+   }});
+   google.accounts.id.renderButton($("googleButton"),{theme:"outline",size:"large",shape:"rectangular",text:"signin_with",width:280});
+   $("loginStatus").textContent="Use any valid Google account to continue.";
+  };ready();
+ }catch{$("loginStatus").textContent="Unable to initialize sign-in. Refresh and try again.";}
+}
+async function showAuthenticated(user){
+ authReady=true;$("loginGate").classList.add("hidden");$("userLabel").textContent=user.email||"Signed in";
+ await refreshPaper();render();
+}
+async function checkSession(){
+ try{const r=await fetch("/api/auth/me",{cache:"no-store"});if(r.ok){const d=await r.json();await showAuthenticated(d.user);return;}}catch{}
+ $("loginGate").classList.remove("hidden");initializeAuth();
+}
+
 let market = null;
+let serverPaper = false;
+let serverRisk = null;
 let S = { limit: 2500, trades: [] };
 const $ = id => document.getElementById(id);
+$("logout").onclick=async()=>{await fetch("/api/auth/logout",{method:"POST"});location.reload();};
 const money = n => "₹" + Number(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const today = () => new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" });
 let toastTimer;
@@ -46,13 +74,23 @@ function renderMarket() {
 function renderChain() {
   if (!market) return;
   const index = market.indexes.find(item => item.symbol === $("chainIndex").value) || market.indexes[0];
-  $("chainTitle").textContent = index.symbol + " · ATM " + index.atmStrike + " · PCR " + index.pcr;
+  const a = index.analytics || {};
+  $("chainTitle").textContent = index.symbol + " · ATM " + index.atmStrike + " · PCR " + (a.pcr ?? index.pcr) + " · Max pain " + (a.maxPain ?? "—") + " · OI walls: CE " + (index.optionChain.find(r=>r.callOiWall)?.strike ?? "—") + " / PE " + (index.optionChain.find(r=>r.putOiWall)?.strike ?? "—");
   $("chainRows").innerHTML = index.optionChain.map(row => `
     <tr class="${row.strike === index.atmStrike ? "atm" : ""}">
-      <td>${row.call.oi.toLocaleString("en-IN")}</td><td>${row.call.volume.toLocaleString("en-IN")}</td><td>${money(row.call.ltp)}</td>
+      <td>${row.call.oi.toLocaleString("en-IN")}${row.callOiWall ? " ★" : ""}</td><td>${row.call.volume.toLocaleString("en-IN")}</td><td>${money(row.call.ltp)}<small> Δ ${row.call.greeks?.delta ?? "—"}</small></td>
       <th>${row.strike.toLocaleString("en-IN")}</th>
-      <td>${money(row.put.ltp)}</td><td>${row.put.volume.toLocaleString("en-IN")}</td><td>${row.put.oi.toLocaleString("en-IN")}</td>
+      <td>${money(row.put.ltp)}<small> Δ ${row.put.greeks?.delta ?? "—"}</small></td><td>${row.put.volume.toLocaleString("en-IN")}</td><td>${row.put.oi.toLocaleString("en-IN")}${row.putOiWall ? " ★" : ""}</td>
     </tr>`).join("");
+}
+async function refreshPaper() {
+  try {
+    const response = await fetch("/api/paper/trades", { cache: "no-store" });
+    if (!response.ok) throw new Error("Paper API unavailable");
+    const data = await response.json(); serverPaper = true; serverRisk = data.risk;
+    S.trades = (data.trades || []).map(t => ({ id:t.id, date:t.trade_date, index:t.symbol, side:t.side, strike:t.strike, expiry:t.expiry, entry:t.entry, stop:t.stop, target:t.target, qty:t.quantity, charges:t.charges, risk:t.reserved_risk, status:t.status, exit:t.exit, pnl:t.pnl, closedAt:t.closed_at }));
+    render(); $("paperMode").textContent = "D1 PERSISTENCE ACTIVE · SERVER RISK ENFORCED";
+  } catch { serverPaper = false; S.trades = []; serverRisk = null; render(); $("paperMode").textContent = "SERVER JOURNAL UNAVAILABLE · PAPER TRADING DISABLED"; }
 }
 async function refreshMarket() {
   try {
@@ -92,6 +130,7 @@ function render() {
   $("riskused").textContent = money(used) + " / " + money(S.limit);
   $("riskbar").style.width = Math.min(100, used / S.limit * 100) + "%";
   $("open").textContent = opened().length + " / 1";
+  if (serverRisk) { $("riskused").textContent = money(serverRisk.riskUsed) + " / " + money(serverRisk.maxDailyLoss); $("riskbar").style.width = Math.min(100, serverRisk.riskUsed/serverRisk.maxDailyLoss*100) + "%"; $("open").textContent = serverRisk.openPositions + " / " + serverRisk.maxOpenPositions; }
   renderTrades(); renderAnalytics();
 }
 function persist() { localStorage.setItem("tpa-web-v2", JSON.stringify(S)); }
@@ -117,19 +156,37 @@ $("form").onsubmit = event => {
   if (opened().length >= 1) return $("err").textContent = "Only one open paper position is allowed.";
   if (!(target > entry && entry > stop && stop > 0 && qty > 0 && charges >= 0)) return $("err").textContent = "Require target > entry > stop > 0, positive quantity and non-negative charges.";
   if (risk > S.limit - riskUsed()) return $("err").textContent = "Rejected: position risk including charges exceeds remaining daily loss budget.";
-  S.trades.push({ id: crypto.randomUUID(), date: today(), index: value("idx"), side: value("side"), strike: Number(value("strike")), expiry: value("expiry"), entry, stop, target, qty, charges, risk, status: "OPEN" });
-  persist(); render(); $("dlg").close(); toast("Paper trade recorded. No broker order was sent.");
+  if (serverPaper) {
+    fetch("/api/paper/trades", { method:"POST", headers:{"content-type":"application/json"}, body:JSON.stringify({symbol:value("idx"),side:value("side"),strike:Number(value("strike")),expiry:value("expiry"),entry,stop,target,quantity:qty,charges}) })
+      .then(async response=>{const data=await response.json();if(!response.ok)throw new Error(data.error||"Trade rejected");$("dlg").close();await refreshPaper();toast("Paper trade saved on server. No broker order was sent.");})
+      .catch(error=>$("err").textContent=error.message);
+    return;
+  }
+  $("err").textContent = "Server journal is unavailable. Paper trading is disabled until D1 is restored.";
 };
-function closeTrade(id) {
+async function closeTrade(id) {
   const trade = S.trades.find(item => item.id === id);
   const raw = prompt("Enter hypothetical exit premium (₹):", String(trade.target));
   if (raw === null) return;
   const exit = Number(raw);
   if (!Number.isFinite(exit) || exit <= 0) return toast("Enter a valid exit premium.");
-  trade.exit = exit; trade.pnl = (exit - trade.entry) * trade.qty - trade.charges;
-  trade.status = "CLOSED"; trade.closedAt = new Date().toISOString();
-  persist(); render(); toast("Paper trade closed.");
+  if (serverPaper) {
+    try { const response=await fetch("/api/paper/trades/"+id+"/close",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({exit})}); const data=await response.json(); if(!response.ok)throw new Error(data.error||"Close failed"); await refreshPaper(); toast("Paper trade closed. P&L "+money(data.pnl)); } catch(error){toast(error.message);} return;
+  }
+  toast("Server journal unavailable. No changes were made; paper trading is disabled.");
 }
+$("checkUpstox").onclick = async () => {
+  const status = $("upstoxStatus");
+  status.textContent = "Testing authenticated Upstox option-chain API…";
+  try {
+    const response = await fetch("/api/upstox/status", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Connectivity test failed.");
+    status.textContent = data.connected
+      ? "CONNECTED · " + data.provider + " · " + data.symbol + " · " + data.rows + " option-chain rows · " + data.message
+      : (data.configured ? "NOT CONNECTED · " : "NOT CONFIGURED · ") + data.message;
+  } catch (error) { status.textContent = error.message; }
+};
 $("testmail").onclick = async () => {
   const to = $("email").value.trim();
   if (!to) return $("mailstatus").textContent = "Enter the configured recipient email.";
@@ -143,4 +200,5 @@ $("testmail").onclick = async () => {
 };
 refreshMarket();
 render();
+checkSession();
 setInterval(refreshMarket, 30000);

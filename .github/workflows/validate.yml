@@ -1,0 +1,28 @@
+name: Validate Trade Profit Agent
+on:
+  push:
+    branches: [main, feature/paper-engine-option-analytics, feature/google-multi-user-auth]
+  pull_request:
+    branches: [main]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Check JavaScript syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          for file in src/*.js public/app.js; do
+            node --input-type=module --check < "$file"
+          done
+      - name: Run authentication token validation tests
+        run: node --experimental-default-type=module --test tests/auth.test.js
+      - name: Validate D1 migrations and isolation constraints
+        run: python tests/validate_migrations.py

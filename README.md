@@ -1,137 +1,76 @@
 # Trade Profit Agent
 
-**A simulation-first research and paper-trading workspace for Indian index options.**
+**Simulation-first research and multi-user paper-trading workspace for Indian index options.**
 
-Trade Profit Agent is a small Cloudflare Worker application exploring how a transparent options-research workflow can combine market context, option-chain views, rule-based demonstration signals and explicit risk budgeting.
+## Current capability
 
-> **Current mode: simulation only.** The application uses synthetic market data. It has no broker connectivity and does not place, modify or execute live orders. Its current paper-trade journal and risk controls are browser-local and are not a production-grade risk system.
+- NIFTY, BANKNIFTY and SENSEX dashboard using synthetic demonstration data only.
+- Synthetic VWAP, EMA 9/21, RSI, momentum and nine-strike option-chain samples.
+- Derived option analytics: PCR, max pain, OI concentration/walls and illustrative Greeks.
+- Google Identity Services sign-in with server-validated Google ID tokens.
+- D1-backed, per-user paper journal with isolated trades and server-side risk enforcement.
+- Maximum one open position per user and ₹2,500 daily risk budget including estimated charges.
+- Optional test-email endpoint restricted to the configured recipient.
 
-[Source repository](https://github.com/KulkarniSiddhesh/trade-profit-agent)
-
----
-
-## What the current build does
-
-- Displays NIFTY, BANKNIFTY and SENSEX demonstration views.
-- Serves synthetic index snapshots and a nine-strike option-chain sample around the at-the-money level.
-- Calculates demonstration indicators including VWAP, EMA 9/21, RSI and momentum from generated data.
-- Produces transparent simulation labels: BUY CE / BUY PE candidates or NO TRADE.
-- Supports a browser-local paper-trade journal with hypothetical entry, stop, target, quantity, charges and exit premium.
-- Enforces a configurable daily paper-loss ceiling in the browser journal, capped at ₹2,500; open-position risk is reserved and realised daily losses consume the remaining budget.
-- Provides a test-notification endpoint that can send only to the configured recipient when the Resend email integration is configured.
-
-All displayed market values and generated signals are for product testing only. They are not exchange quotes, historical observations, forecasts or trade recommendations.
+**The dashboard and signal engine still use synthetic data; no live signal generation or broker order execution is implemented.** The Upstox adapter now includes a secure connectivity probe and a live option-chain API endpoint, pending validation against the owner-configured token. Synthetic signals and analytics are for software testing only, not trading recommendations. Greeks use assumed model inputs and are illustrative.
 
 ## Architecture
 
-The current runtime is intentionally small:
+- `public/`: static dashboard and Google sign-in UI.
+- `src/index.js`: Cloudflare Worker routing.
+- `src/auth.js`: Google credential validation, opaque session cookies and user resolution.
+- `src/paper-engine.js`: user-scoped D1 paper-trade API and risk calculations.
+- `src/demo-market.js`: synthetic market and option-chain generator.
+- `src/option-analytics.js`: derived analytics.
+- `migrations/`: ordered D1 schema migrations.
+- `tests/`: migration and isolation smoke tests.
 
-```text
-Browser dashboard
-      |
-      +---- Static assets (HTML / CSS / JavaScript)
-      |
-      v
-Cloudflare Worker (src/index.js)
-      |
-      +---- GET /api/health
-      |
-      +---- GET /api/demo/market
-      |
-      +---- POST /api/notify-test (optional Resend integration)
-      |
-      v
-Synthetic market generator (src/demo-market.js)
-```
+## Cloudflare configuration
 
-| Component | Responsibility |
-|---|---|
-| `public/` | Static dashboard assets served by the Worker assets binding |
-| `src/index.js` | Worker routing, JSON responses and optional test-email handling |
-| `src/demo-market.js` | Synthetic index / option-chain data and demonstration indicators |
-| `wrangler.toml` | Cloudflare Worker entry point and static asset configuration |
-| `schema.sql` | Draft D1 paper-trade table definition; not currently wired into the application |
+Worker settings:
+- D1 binding: `DB`, pointing to the `trade-profit-agent-db` database.
+- Environment variable: `GOOGLE_CLIENT_ID`, set to the Google OAuth Web Client ID.
+- Upstox Analytics Token secret: `UPSTOX_ACCESS_TOKEN` (read-only market data; never expose it to the browser).\n- Optional email secrets: `RESEND_API_KEY`, `ALERT_FROM_EMAIL`, and `ALERT_TO_EMAIL`.
 
-## API surface
+Google OAuth configuration:
+1. Add the deployed HTTPS Worker URL as an Authorized JavaScript origin in Google Cloud.
+2. If the OAuth consent screen is in Testing mode, add each permitted Google account under Google Auth Platform → Audience → Test users.
+3. No Google Client Secret is required by this Google Identity Services ID-token flow.
 
-### `GET /api/health`
-
-Returns service health and capability flags. The current Worker reports simulation mode, `liveMarketData: false` and `orderExecution: false`.
-
-### `GET /api/demo/market`
-
-Returns a generated synthetic market snapshot, sample option chains and demonstration signals. Treat every value as synthetic test data.
-
-### `POST /api/notify-test`
-
-Optional test-only email path. It requires the configured Resend API key, sender and single allowed recipient. The endpoint rejects requests addressed to any other recipient. It does not send trading alerts or execute a trade.
-
-## Run locally
-
-### Prerequisites
-
-- Node.js
-- npm
-- Cloudflare Wrangler for local Worker emulation and deployment
-
-Install Wrangler if it is not already available:
-
+Apply D1 migrations in order, only after reviewing the target database:
 ```bash
-npm install --global wrangler
+wrangler d1 migrations apply trade-profit-agent-db --remote
 ```
 
-Run the Worker locally:
+The current deployment must have migration 0001 and migration 0002 applied, with the D1 binding named `DB`. Do not apply migration 0002 to a production database until the release candidate and backup/rollback plan are approved.
 
-```bash
-wrangler dev
-```
+## API
 
-The local dashboard and Worker API are served by Wrangler using the configuration in `wrangler.toml`.
+- `GET /api/health`: health and capability flags; Google Client ID is public configuration.
+- `GET /api/demo/market`: synthetic market snapshot and demonstration analytics.\n- `GET /api/upstox/status`: authenticated server-side token/API probe using a NIFTY current-week option-chain request; returns connection metadata only, never the token.\n- `GET /api/upstox/chain?symbol=NIFTY|BANKNIFTY|SENSEX`: authenticated live option-chain data from Upstox, when the Analytics Token is configured and the provider returns data.
+- `POST /api/auth/google`, `GET /api/auth/me`, `POST /api/auth/logout`: authentication and session lifecycle.
+- `GET /api/paper/trades`: authenticated user's trades and India-date risk snapshot.
+- `POST /api/paper/trades`: create an authenticated user's paper position.
+- `POST /api/paper/trades/:id/close`: close only a trade owned by the authenticated user.
+- `POST /api/notify-test`: authenticated test email to the single configured recipient.
 
-For the optional email test, configure `RESEND_API_KEY`, `ALERT_FROM_EMAIL` and `ALERT_TO_EMAIL` as local Worker variables/secrets. Use a test mailbox and never commit credentials.
+## Validation and release status
 
-## Deploy to Cloudflare Workers
+GitHub Actions currently checks JavaScript syntax and executes SQLite migration/isolation smoke tests. These checks do not replace Cloudflare D1 runtime validation, browser-based Google sign-in testing, or a full security review.
 
-The repository is configured for a Worker with static assets:
+Release gates:
+1. Complete code and security review, including session lifecycle, rate limiting and user isolation.
+2. Pass CI on the consolidated release pull request.
+3. Approve and apply migrations to the intended D1 database.
+4. Deploy the Worker and validate sign-in, persistence, cross-user access denial and risk enforcement.
+5. Validate Upstox Analytics Token connectivity using the Settings → Test Upstox connection control.\n6. Validate live option-chain data and freshness for NIFTY, BANKNIFTY and SENSEX before switching the dashboard or signal engine from synthetic mode.\n7. Keep synthetic market data visibly labelled and never use it for live signals.
 
-- Worker entry point: `src/index.js`
-- Static assets directory: `public/`
-- Wrangler configuration: `wrangler.toml`
+## Safety boundaries
 
-Authenticate Wrangler with the intended Cloudflare account, review the target environment and deploy:
+- Simulation data must never be represented as live exchange data.
+- No broker connectivity or live order execution is implemented.
+- ₹2,500 is the server-side paper risk ceiling; it is not a guarantee against simulated slippage or a real-world loss.
+- Existing pre-authentication paper trades with `user_id = NULL` are not assigned to any signed-in account.
+- Do not use paper-trading results as evidence of a profitable live strategy.
 
-```bash
-wrangler whoami
-wrangler deploy
-```
-
-Configure email secrets only if the test-notification capability is required. Verify `/api/health` after deployment and confirm that simulation flags remain false for live data and order execution.
-
-## Risk and safety boundaries
-
-The current ₹2,500 daily paper-loss ceiling is a **client-side simulation control**, not a server-enforced financial risk limit. Browser storage can be cleared or modified and does not provide authenticated, multi-device or tamper-resistant records.
-
-The application must continue to make these boundaries explicit:
-
-- Never label synthetic values as live exchange data.
-- Never present demonstration signals as investment recommendations.
-- Keep live signals unavailable when a future market-data feed is stale, incomplete or unverified.
-- Do not enable broker order execution as part of this project without a separate security, compliance and risk review.
-- Do not treat a paper-trading result as evidence of a profitable live strategy.
-
-## Roadmap
-
-The documented next stages are intentionally gated:
-
-1. Add Cloudflare D1 persistence and move paper-risk calculations to trusted server-side code.
-2. Add authenticated access before storing personal trading records.
-3. Introduce a provider-neutral market-data interface with freshness and completeness checks.
-4. Validate instrument master, expiry, lot-size and exchange-session metadata.
-5. Add audit trails and provider failure handling.
-6. Evaluate any signal logic through historical replay and forward paper trading before considering further use.
-
-These are planned capabilities, not current features.
-
----
-
-*Independent FinTech engineering prototype for learning and simulation. Not a broker, exchange, investment adviser or order-execution system.*
+*Independent prototype for learning and simulation. Not a broker, exchange, investment adviser or order-execution system.*
