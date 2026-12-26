@@ -5,7 +5,7 @@ const hash = async value => Array.from(new Uint8Array(await crypto.subtle.digest
 const cookie = (value, maxAge) => `${COOKIE}=${value}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${maxAge}`;
 const clearCookie = () => `${COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0`;
 
-async function verifyGoogleCredential(credential, clientId) {
+export async function verifyGoogleCredential(credential, clientId) {
   if (!credential || credential.length > 10000 || !clientId) throw new Error("Google sign-in is not configured.");
   let response; try { response = await fetch("https://oauth2.googleapis.com/tokeninfo?id_token="+encodeURIComponent(credential)); } catch { throw new Error("Google sign-in verification service is temporarily unavailable."); }
   if (!response.ok) throw new Error("Google sign-in token was rejected.");
