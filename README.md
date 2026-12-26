@@ -1,67 +1,76 @@
 # Trade Profit Agent
 
-Cloudflare Worker application for Indian index-options research and paper trading.
+**Simulation-first research and multi-user paper-trading workspace for Indian index options.**
 
 ## Current capability
 
-- NIFTY, BANKNIFTY and SENSEX simulated market dashboard.
-- Synthetic index indicators: VWAP, EMA 9/21, RSI and momentum.
-- Synthetic nine-strike option chain with CE/PE LTP, OI, volume and IV.
+- NIFTY, BANKNIFTY and SENSEX dashboard using synthetic demonstration data only.
+- Synthetic VWAP, EMA 9/21, RSI, momentum and nine-strike option-chain samples.
 - Derived option analytics: PCR, max pain, OI concentration/walls and illustrative Greeks.
-- Paper-trading API with optional Cloudflare D1 persistence.
-- Server-side validation of the ₹2,500 daily loss ceiling (including estimated charges) and one-open-position rule when D1 is configured.
-- Resend test-email endpoint.
-- No live market feed and no broker order execution.
+- Google Identity Services sign-in with server-validated Google ID tokens.
+- D1-backed, per-user paper journal with isolated trades and server-side risk enforcement.
+- Maximum one open position per user and ₹2,500 daily risk budget including estimated charges.
+- Optional test-email endpoint restricted to the configured recipient.
 
-## Simulation and analytics warning
+**No live market feed and no broker order execution.** Synthetic signals and analytics are for software testing only, not trading recommendations. Greeks use assumed model inputs and are illustrative.
 
-All market and option-chain values are synthetic. OI walls, PCR and max pain are calculated from fabricated values. Greeks are illustrative Black-Scholes estimates using an assumed 3-day expiry and 6% risk-free rate. None of these are live prices, exchange data or trade recommendations.
+## Architecture
 
-## Deployment
+- `public/`: static dashboard and Google sign-in UI.
+- `src/index.js`: Cloudflare Worker routing.
+- `src/auth.js`: Google credential validation, opaque session cookies and user resolution.
+- `src/paper-engine.js`: user-scoped D1 paper-trade API and risk calculations.
+- `src/demo-market.js`: synthetic market and option-chain generator.
+- `src/option-analytics.js`: derived analytics.
+- `migrations/`: ordered D1 schema migrations.
+- `tests/`: migration and isolation smoke tests.
 
-Cloudflare Workers Builds:
-- Build command: leave empty.
-- Deploy command: `npx wrangler deploy`.
-- Root directory: repository root.
-- Worker entry point: `src/index.js`.
-- Static assets: `public/`.
+## Cloudflare configuration
 
-## D1 setup for persistent paper trading
+Worker settings:
+- D1 binding: `DB`, pointing to the `trade-profit-agent-db` database.
+- Environment variable: `GOOGLE_CLIENT_ID`, set to the Google OAuth Web Client ID.
+- Optional email secrets: `RESEND_API_KEY`, `ALERT_FROM_EMAIL`, and `ALERT_TO_EMAIL`.
 
-1. Create a Cloudflare D1 database in the same account and region as the Worker.
-2. Add a D1 binding named `DB` to the Worker. The database ID is account-specific and is intentionally not committed here.
-3. Apply the migration: `wrangler d1 migrations apply <DATABASE_NAME> --remote`.
-4. Configure Cloudflare Access for the application before saving personal trading records.
-5. Set Worker variable `REQUIRE_ACCESS=true` to require the Cloudflare Access JWT assertion on paper APIs.
-6. Check `GET /api/health`; it reports whether the D1 binding exists and whether Access enforcement is enabled.
+Google OAuth configuration:
+1. Add the deployed HTTPS Worker URL as an Authorized JavaScript origin in Google Cloud.
+2. If the OAuth consent screen is in Testing mode, add each permitted Google account under Google Auth Platform → Audience → Test users.
+3. No Google Client Secret is required by this Google Identity Services ID-token flow.
 
-Without D1, the dashboard remains usable and the browser displays a local-only paper journal warning. The server paper API returns HTTP 503 until D1 is configured.
+Apply D1 migrations in order, only after reviewing the target database:
+```bash
+wrangler d1 migrations apply trade-profit-agent-db --remote
+```
 
-## Paper API
+The current deployment must have migration 0001 and migration 0002 applied, with the D1 binding named `DB`. Do not apply migration 0002 to a production database until the release candidate and backup/rollback plan are approved.
 
-- `GET /api/paper/trades`: returns paper trades and the current India-date risk snapshot.
-- `POST /api/paper/trades`: creates a paper position after server-side validation.
-- `POST /api/paper/trades/:id/close`: closes a position using a hypothetical exit premium and calculates P&L after charges.
+## API
 
-The server enforces a maximum of one open position and ₹2,500 risk per India trading date. D1 is the authoritative journal when configured. Do not treat browser-local fallback records as durable or server-enforced.
+- `GET /api/health`: health and capability flags; Google Client ID is public configuration.
+- `GET /api/demo/market`: synthetic market snapshot and demonstration analytics.
+- `POST /api/auth/google`, `GET /api/auth/me`, `POST /api/auth/logout`: authentication and session lifecycle.
+- `GET /api/paper/trades`: authenticated user's trades and India-date risk snapshot.
+- `POST /api/paper/trades`: create an authenticated user's paper position.
+- `POST /api/paper/trades/:id/close`: close only a trade owned by the authenticated user.
+- `POST /api/notify-test`: authenticated test email to the single configured recipient.
 
-## Existing API
+## Validation and release status
 
-- `GET /api/health`: service mode and capability flags.
-- `GET /api/demo/market`: synthetic market snapshot, option chain, analytics and demonstration signals.
-- `POST /api/notify-test`: sends a test email only to the configured `ALERT_TO_EMAIL`.
+GitHub Actions currently checks JavaScript syntax and executes SQLite migration/isolation smoke tests. These checks do not replace Cloudflare D1 runtime validation, browser-based Google sign-in testing, or a full security review.
 
-## Next stages
+Release gates:
+1. Complete code and security review, including session lifecycle, rate limiting and user isolation.
+2. Pass CI on the consolidated release pull request.
+3. Approve and apply migrations to the intended D1 database.
+4. Deploy the Worker and validate sign-in, persistence, cross-user access denial and risk enforcement.
+5. Keep all market data synthetic until a licensed/authorized provider, freshness checks and instrument metadata are integrated.
 
-1. Configure D1 and Cloudflare Access in the account, then validate persistence and risk enforcement end to end.
-2. Add automated unit/integration tests and historical replay.
-3. Add a provider-neutral market-data interface, quote freshness checks and instrument/expiry/lot-size validation.
-4. Integrate Upstox as primary and Angel One as secondary after API eligibility and credentials are confirmed.
-5. Complete at least 20 forward paper-trading sessions before evaluating any real-money use.
+## Safety boundaries
 
-## Safety
+- Simulation data must never be represented as live exchange data.
+- No broker connectivity or live order execution is implemented.
+- ₹2,500 is the server-side paper risk ceiling; it is not a guarantee against simulated slippage or a real-world loss.
+- Existing pre-authentication paper trades with `user_id = NULL` are not assigned to any signed-in account.
+- Do not use paper-trading results as evidence of a profitable live strategy.
 
-- Synthetic/demo data must never be represented as live market data.
-- Live signals must be disabled when the feed is stale, incomplete or unverified.
-- Broker order execution is out of scope; the application is recommendation and paper trading only.
-- Daily risk ceiling is ₹2,500 including estimated charges. Configure D1 and Access before relying on server-side controls or storing personal trading records.
+*Independent prototype for learning and simulation. Not a broker, exchange, investment adviser or order-execution system.*
