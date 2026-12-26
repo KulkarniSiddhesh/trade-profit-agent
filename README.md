@@ -12,7 +12,7 @@
 - Maximum one open position per user and ₹2,500 daily risk budget including estimated charges.
 - Optional test-email endpoint restricted to the configured recipient.
 
-**No live market feed and no broker order execution.** Synthetic signals and analytics are for software testing only, not trading recommendations. Greeks use assumed model inputs and are illustrative.
+**The dashboard and signal engine still use synthetic data; no live signal generation or broker order execution is implemented.** The Upstox adapter now includes a secure connectivity probe and a live option-chain API endpoint, pending validation against the owner-configured token. Synthetic signals and analytics are for software testing only, not trading recommendations. Greeks use assumed model inputs and are illustrative.
 
 ## Architecture
 
@@ -30,7 +30,7 @@
 Worker settings:
 - D1 binding: `DB`, pointing to the `trade-profit-agent-db` database.
 - Environment variable: `GOOGLE_CLIENT_ID`, set to the Google OAuth Web Client ID.
-- Optional email secrets: `RESEND_API_KEY`, `ALERT_FROM_EMAIL`, and `ALERT_TO_EMAIL`.
+- Upstox Analytics Token secret: `UPSTOX_ACCESS_TOKEN` (read-only market data; never expose it to the browser).\n- Optional email secrets: `RESEND_API_KEY`, `ALERT_FROM_EMAIL`, and `ALERT_TO_EMAIL`.
 
 Google OAuth configuration:
 1. Add the deployed HTTPS Worker URL as an Authorized JavaScript origin in Google Cloud.
@@ -47,7 +47,7 @@ The current deployment must have migration 0001 and migration 0002 applied, with
 ## API
 
 - `GET /api/health`: health and capability flags; Google Client ID is public configuration.
-- `GET /api/demo/market`: synthetic market snapshot and demonstration analytics.
+- `GET /api/demo/market`: synthetic market snapshot and demonstration analytics.\n- `GET /api/upstox/status`: authenticated server-side token/API probe using a NIFTY current-week option-chain request; returns connection metadata only, never the token.\n- `GET /api/upstox/chain?symbol=NIFTY|BANKNIFTY|SENSEX`: authenticated live option-chain data from Upstox, when the Analytics Token is configured and the provider returns data.
 - `POST /api/auth/google`, `GET /api/auth/me`, `POST /api/auth/logout`: authentication and session lifecycle.
 - `GET /api/paper/trades`: authenticated user's trades and India-date risk snapshot.
 - `POST /api/paper/trades`: create an authenticated user's paper position.
@@ -63,7 +63,7 @@ Release gates:
 2. Pass CI on the consolidated release pull request.
 3. Approve and apply migrations to the intended D1 database.
 4. Deploy the Worker and validate sign-in, persistence, cross-user access denial and risk enforcement.
-5. Keep all market data synthetic until a licensed/authorized provider, freshness checks and instrument metadata are integrated.
+5. Validate Upstox Analytics Token connectivity using the Settings → Test Upstox connection control.\n6. Validate live option-chain data and freshness for NIFTY, BANKNIFTY and SENSEX before switching the dashboard or signal engine from synthetic mode.\n7. Keep synthetic market data visibly labelled and never use it for live signals.
 
 ## Safety boundaries
 
