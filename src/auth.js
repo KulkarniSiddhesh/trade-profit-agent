@@ -12,7 +12,7 @@ async function verifyGoogleCredential(credential, clientId) {
   const claims = await response.json();
   const now = Math.floor(Date.now()/1000);
   if (claims.aud !== clientId || claims.iss !== "https://accounts.google.com" && claims.iss !== "accounts.google.com" ||
-      !claims.sub || !claims.email || claims.email_verified !== "true" || Number(claims.exp) <= now) {
+      !claims.sub || !claims.email || !(claims.email_verified === "true" || claims.email_verified === true) || Number(claims.iat) > now + 60 || Number(claims.exp) <= now) {
     throw new Error("Google identity could not be verified.");
   }
   return claims;
