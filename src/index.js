@@ -11,7 +11,7 @@ export default {
    try{return await handleAuthRequest(request,env,url);}catch{return json({error:"Authentication service unavailable."},503);}
   }
   if(url.pathname==="/api/health"&&request.method==="GET"){
-   return json({status:"ok",mode:"SIMULATION",liveMarketData:false,orderExecution:false,paperDatabaseConfigured:Boolean(env.DB),googleLoginConfigured:Boolean(env.GOOGLE_CLIENT_ID),emailConfigured:Boolean(env.RESEND_API_KEY&&env.ALERT_FROM_EMAIL&&env.ALERT_TO_EMAIL)});
+   return json({status:"ok",mode:"SIMULATION",liveMarketData:false,orderExecution:false,paperDatabaseConfigured:Boolean(env.DB),googleLoginConfigured:Boolean(env.GOOGLE_CLIENT_ID),googleClientId:env.GOOGLE_CLIENT_ID||null,emailConfigured:Boolean(env.RESEND_API_KEY&&env.ALERT_FROM_EMAIL&&env.ALERT_TO_EMAIL)});
   }
   if(url.pathname==="/api/demo/market"&&request.method==="GET"){
    const market=getDemoMarket();market.indexes=market.indexes.map(index=>enrichOptionAnalytics(index));return json(market);
