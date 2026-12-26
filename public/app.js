@@ -175,6 +175,18 @@ async function closeTrade(id) {
   }
   toast("Server journal unavailable. No changes were made; paper trading is disabled.");
 }
+$("checkUpstox").onclick = async () => {
+  const status = $("upstoxStatus");
+  status.textContent = "Testing authenticated Upstox option-chain API…";
+  try {
+    const response = await fetch("/api/upstox/status", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || "Connectivity test failed.");
+    status.textContent = data.connected
+      ? "CONNECTED · " + data.provider + " · " + data.symbol + " · " + data.rows + " option-chain rows · " + data.message
+      : (data.configured ? "NOT CONNECTED · " : "NOT CONFIGURED · ") + data.message;
+  } catch (error) { status.textContent = error.message; }
+};
 $("testmail").onclick = async () => {
   const to = $("email").value.trim();
   if (!to) return $("mailstatus").textContent = "Enter the configured recipient email.";
